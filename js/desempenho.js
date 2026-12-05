@@ -104,7 +104,10 @@ function renderizarDesempenhoAjuste(porMateriaHistorico) {
     let html = `<p style="font-size:13px; color:var(--nc-gelo-tenue); margin-bottom:12px;">Média geral: <strong>${mediaGlobal}%</strong> de acerto (mínimo 5 questões por matéria para ativar)</p>`;
 
     entries.forEach(([legenda, fator]) => {
-        const dados = porMateriaHistorico[legenda];
+        // O histórico é indexado pelo NOME da matéria; os fatores, pela legenda.
+        const nomeMateria = (typeof materiasSelecionadas !== 'undefined' ? materiasSelecionadas : [])
+            .find(m => m.legenda === legenda)?.nome;
+        const dados = porMateriaHistorico[nomeMateria] || porMateriaHistorico[legenda];
         const pctAcerto = dados && dados.feitas > 0 ? Math.round((dados.corretas / dados.feitas) * 100) : 0;
         const pctAjuste = Math.round((fator - 1) * 100);
         const sinal = pctAjuste >= 0 ? '+' : '';
@@ -158,18 +161,18 @@ function renderizarDesempenhoEdital() {
             const subtopicos = topicoObj.subtopicos || [];
             if (subtopicos.length > 0) {
                 subtopicos.forEach(sub => {
-                    const chave = gerarChaveEdital(materiaObj.materia, topicoObj.nome, sub);
+                    const chave = gerarChaveEdital(materiaObj.materia, topicoObj.nome, nomeSubtopico(sub));
                     const prog = editalProgresso[chave];
                     totalItens++;
                     mTotal++;
-                    if (prog?.status === 'concluido') { itensConcluidos++; mConcluidos++; }
+                    if (itemEstudado(prog?.status)) { itensConcluidos++; mConcluidos++; }
                 });
             } else {
                 const chave = gerarChaveEdital(materiaObj.materia, topicoObj.nome, null);
                 const prog = editalProgresso[chave];
                 totalItens++;
                 mTotal++;
-                if (prog?.status === 'concluido') { itensConcluidos++; mConcluidos++; }
+                if (itemEstudado(prog?.status)) { itensConcluidos++; mConcluidos++; }
             }
         });
 

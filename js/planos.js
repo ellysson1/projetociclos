@@ -227,14 +227,28 @@ async function abrirModalAtribuir(plano) {
 function fecharModalAtribuir() {
     document.getElementById('modalAtribuirPlano').classList.remove('active');
     _atribuirPlano = null;
+    _atribuicaoExistente = null;
 }
 
-function atribuirPassoNext() {
+// Atribuição já existente do aluno selecionado (para reatribuir sem perder o
+// que o professor ajustou antes: perfil, nível, blocos, modos).
+let _atribuicaoExistente = null;
+
+async function atribuirPassoNext() {
     const alunoId = document.getElementById('atribuirAlunoSelect').value;
     if (!alunoId) { alert('Selecione um aluno.'); return; }
 
-    // Pré-preencher configs com valores do plano
-    const cfg = _atribuirPlano.configuracoes || {};
+    _atribuicaoExistente = null;
+    const { data: existente } = await supabaseClient
+        .from('plano_atribuicoes')
+        .select('configuracoes, modos_materia')
+        .eq('plano_id', _atribuirPlano.id)
+        .eq('aluno_id', alunoId)
+        .maybeSingle();
+    _atribuicaoExistente = existente || null;
+
+    // Pré-preencher: valores do plano, sobrescritos pelos da atribuição atual
+    const cfg = { ...(_atribuirPlano.configuracoes || {}), ...(_atribuicaoExistente?.configuracoes || {}) };
     document.getElementById('atribuirDuracaoBloco').value = cfg.duracaoBloco || 60;
     // Number.isFinite (e não `??`) porque atribuições gravadas antes da
     // correção do BUG 13 podem conter NaN no banco.
@@ -259,6 +273,10 @@ function atribuirPassoNext() {
                 </select>
             </div>
         `).join('');
+        const modosAtuais = _atribuicaoExistente?.modos_materia || {};
+        container.querySelectorAll('.atribuir-modo-select').forEach(sel => {
+            if (modosAtuais[sel.dataset.legenda]) sel.value = modosAtuais[sel.dataset.legenda];
+        });
     }
 
     document.getElementById('atribuirStep1').style.display = 'none';
@@ -402,7 +420,7 @@ async function confirmarAtribuicao() {
         return Number.isFinite(v) ? v : padrao;
     };
 
-    const cfg = {
+    const cfgNova = {
         duracaoBloco: _num('atribuirDuracaoBloco', 60),
         intervaloEntreBlocos: _num('atribuirIntervalo', 5),
         blocosPorSessao: _num('atribuirBlocosSessao', 4),
@@ -417,8 +435,13 @@ async function confirmarAtribuicao() {
         blocos_por_materia[input.dataset.legenda] = parseInt(input.value) || 0;
         if (input.dataset.meioBloco === '1') meio_bloco_legendas.push(input.dataset.legenda);
     });
-    cfg.blocos_por_materia = blocos_por_materia;
-    if (meio_bloco_legendas.length > 0) cfg.meio_bloco_legendas = meio_bloco_legendas;
+    cfgNova.blocos_por_materia = blocos_por_materia;
+    cfgNova.meio_bloco_legendas = meio_bloco_legendas;
+
+    // Mescla com a atribuição existente: campos que este modal não edita
+    // (ex.: tipo_perfil definido na aba Alunos) não podem ser apagados.
+    const cfg = { ...(_atribuicaoExistente?.configuracoes || {}), ...cfgNova };
+    if (!cfg.tipo_perfil) cfg.tipo_perfil = 'mentoria';
 
     const modos_materia = {};
     document.querySelectorAll('.atribuir-modo-select').forEach(sel => {

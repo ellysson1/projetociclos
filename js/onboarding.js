@@ -954,9 +954,16 @@ function onbFinalizar() {
     calcularBlocos();
 
     fecharOnboarding();
+
+    // Quem segue um plano (curso ou mentoria) não revisa a tabela de Ajustes:
+    // o ciclo é montado direto. Para mentoria a sub-aba Ajustes fica oculta,
+    // e parar nela deixava a tela em branco, sem nenhum bloco.
+    if (dados.tipoPerfil && dados.tipoPerfil !== 'autodidata') ajustarBlocos();
+
     salvarEstado();
 
     if (typeof aplicarVisibilidadePerfil === 'function') aplicarVisibilidadePerfil();
+    if (typeof atualizarPaineisCiclo === 'function') atualizarPaineisCiclo();
 }
 
 // ── Visibilidade por perfil ─────────────────────────────────────────────────

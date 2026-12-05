@@ -372,16 +372,26 @@ function ajustarBlocos() {
     let blocos = [];
 
     materiasSelecionadas.forEach(materia => {
-        const quantidadeBlocos = parseInt(document.getElementsByName(`blocos-${materia.legenda}`)[0].value) || 0;
+        const campo = document.getElementsByName(`blocos-${materia.legenda}`)[0];
+        const quantidadeBlocos = parseInt(campo?.value) || 0;
         blocos.push({ ...materia, quantidadeBlocos });
     });
 
     if (blocos.every(b => b.quantidadeBlocos === 0)) {
         alert('Pelo menos uma matéria deve ter blocos alocados.');
-        return;
+        return false;
+    }
+
+    // Este botão monta um ciclo NOVO. Se já houver blocos concluídos, o aluno
+    // precisa saber que eles saem do ciclo antes de confirmar.
+    const feitos = (blocosAtivos || []).filter(b => b.concluido).length;
+    if (feitos > 0 && !confirm(`Isso monta um ciclo novo e tira do ciclo atual ${feitos} bloco(s) já concluído(s). Continuar?`)) {
+        return false;
     }
 
     blocosAtivos = distribuirBlocosAleatoriamente(blocos);
     exibirCicloVisual(blocosAtivos);
     alternarAba('meuciclo');
+    salvarEstado();
+    return true;
 }

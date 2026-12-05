@@ -157,7 +157,7 @@ function _idItemEdital(materia, topico, subtopico) {
     return sub?.id || null;
 }
 
-async function salvarEditalProgressoItem(materia, topico, subtopico, dados) {
+async function salvarEditalProgressoItem(materia, topico, subtopico, dados, opts = {}) {
     if (_modoVisualizacaoAluno) return;
     if (!supabaseConfigurado() || !planoAdotado?.id) return;
     const user = await getUsuarioLogado();
@@ -210,7 +210,10 @@ async function salvarEditalProgressoItem(materia, topico, subtopico, dados) {
         const rank = typeof RANK_STATUS_EDITAL !== 'undefined'
             ? RANK_STATUS_EDITAL
             : { pendente: 0, em_andamento: 1, visto: 2, concluido: 3 };
-        if ((rank[atual.status] || 0) > (rank[registro.status] || 0)) registro.status = atual.status;
+        // A proteção contra rebaixamento vale para gravações automáticas
+        // (outro dispositivo com estado antigo). Quando o próprio aluno
+        // escolhe o status no edital, a escolha dele prevalece.
+        if (!opts.explicito && (rank[atual.status] || 0) > (rank[registro.status] || 0)) registro.status = atual.status;
         registro.questoes_feitas = Math.max(registro.questoes_feitas, atual.questoes_feitas || 0);
         registro.questoes_corretas = Math.max(registro.questoes_corretas, atual.questoes_corretas || 0);
 
@@ -244,6 +247,23 @@ function _avisarFalhaSalvarEdital() {
     alert('Não foi possível salvar seu progresso no edital. Verifique sua conexão; o item pode voltar ao estado anterior ao recarregar a página.');
 }
 
+// Para o aluno existe um único estado final: "estudado". No banco ele é
+// gravado como 'visto'; linhas antigas marcadas 'concluido' contam igual.
+function itemEstudado(status) {
+    return status === 'visto' || status === 'concluido';
+}
+
+function _statusCasaFiltro(status, filtro) {
+    if (filtro === 'visto' || filtro === 'concluido') return itemEstudado(status);
+    return status === filtro;
+}
+
+function rotuloStatusEdital(status) {
+    if (itemEstudado(status)) return 'Estudado';
+    if (status === 'em_andamento') return 'Em andamento';
+    return 'Pendente';
+}
+
 function gerarChaveEdital(materia, topico, subtopico) {
     return [materia, topico, subtopico || ''].join('|');
 }
@@ -275,6 +295,21 @@ function _encontrarMateriaEditalFuzzy(materiaBloco) {
 }
 
 // ── Renderizar aba Edital (árvore accordion) ────────────────────────────────
+
+// O edital de um plano atribuído pertence ao professor: o aluno não reordena,
+// não retifica e não mexe nos vínculos (a próxima sincronização do plano
+// sobrescreveria a mudança local de qualquer forma).
+function editalEditavelPeloAluno() {
+    return !planoAdotado?.atribuicaoEm;
+}
+
+function _atualizarControlesEdicaoEdital() {
+    const editavel = editalEditavelPeloAluno();
+    ['btnGerenciarVinculos', 'btnRetificacaoEdital'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = editavel ? '' : 'none';
+    });
+}
 
 function renderizarEdital() {
     const arvore = document.getElementById('editalArvore');
@@ -329,10 +364,10 @@ function renderizarEdital() {
                     const prog = editalProgresso[chave] || { status: 'pendente', questoes_feitas: 0, questoes_corretas: 0 };
                     totalItens++;
                     materiaItens++;
-                    if (prog.status === 'concluido' || prog.status === 'visto') { itensConcluidos++; materiaConcluidos++; }
+                    if (itemEstudado(prog.status)) { itensConcluidos++; materiaConcluidos++; }
 
                     const displayNome = nomeExibicaoEdital(sub);
-                    if (filtroStatus !== 'todos' && prog.status !== filtroStatus) return;
+                    if (filtroStatus !== 'todos' && !_statusCasaFiltro(prog.status, filtroStatus)) return;
                     if (busca && !displayNome.toLowerCase().includes(busca) && !nomeSub.toLowerCase().includes(busca) && !topicoObj.nome.toLowerCase().includes(busca)) return;
 
                     topicoVisivel = true;
@@ -365,10 +400,10 @@ function renderizarEdital() {
                 const prog = editalProgresso[chave] || { status: 'pendente', questoes_feitas: 0, questoes_corretas: 0 };
                 totalItens++;
                 materiaItens++;
-                if (prog.status === 'concluido' || prog.status === 'visto') { itensConcluidos++; materiaConcluidos++; }
+                if (itemEstudado(prog.status)) { itensConcluidos++; materiaConcluidos++; }
 
                 const displayNomeTopic = nomeExibicaoEdital(topicoObj);
-                if (filtroStatus !== 'todos' && prog.status !== filtroStatus) return;
+                if (filtroStatus !== 'todos' && !_statusCasaFiltro(prog.status, filtroStatus)) return;
                 if (busca && !displayNomeTopic.toLowerCase().includes(busca) && !topicoObj.nome.toLowerCase().includes(busca)) return;
 
                 temItemVisivel = true;
@@ -401,8 +436,14 @@ function renderizarEdital() {
     document.getElementById('editalProgressoGeral').textContent = `${itensConcluidos}/${totalItens} concluídos (${pctGeral}%)`;
     document.getElementById('editalBarraGeral').style.width = pctGeral + '%';
 
-    // Drag and drop para reordenar tópicos
-    inicializarDragDropEdital(arvore);
+    // Drag and drop para reordenar tópicos (só no edital do próprio aluno)
+    _atualizarControlesEdicaoEdital();
+    if (editalEditavelPeloAluno()) {
+        inicializarDragDropEdital(arvore);
+    } else {
+        arvore.querySelectorAll('[draggable="true"]').forEach(el => el.removeAttribute('draggable'));
+        arvore.querySelectorAll('.edital-topico__drag, [title="Arrastar para reordenar"]').forEach(el => el.remove());
+    }
     inicializarControlesItensEdital(arvore);
 
     // Atualizar sugestões nos cards de blocos (edital agora confirmado carregado)
@@ -513,8 +554,7 @@ function criarItemEdital(materia, topico, subtopico, prog, topicoIdx, materiaIdx
                 <select class="edital-item__select">
                     <option value="pendente" ${prog.status === 'pendente' ? 'selected' : ''}>Pendente</option>
                     <option value="em_andamento" ${prog.status === 'em_andamento' ? 'selected' : ''}>Em andamento</option>
-                    <option value="visto" ${prog.status === 'visto' ? 'selected' : ''}>Visto</option>
-                    <option value="concluido" ${prog.status === 'concluido' ? 'selected' : ''}>Concluído</option>
+                    <option value="visto" ${itemEstudado(prog.status) ? 'selected' : ''}>Estudado</option>
                 </select>
             </div>
         </div>
@@ -550,7 +590,7 @@ function calcularProgressoTopico(materia, topico, subtopicos) {
     subtopicos.forEach(sub => {
         const chave = gerarChaveEdital(materia, topico, nomeSubtopico(sub));
         const prog = editalProgresso[chave];
-        if (prog && (prog.status === 'concluido' || prog.status === 'visto')) concluidos++;
+        if (prog && itemEstudado(prog.status)) concluidos++;
     });
     return {
         total,
@@ -598,7 +638,7 @@ async function alterarStatusEdital(select, materia, topico, subtopico) {
         item.className = `edital-item edital-status--${novoStatus}`;
     }
 
-    await salvarEditalProgressoItem(materia, topico, subtopico || null, editalProgresso[chave]);
+    await salvarEditalProgressoItem(materia, topico, subtopico || null, editalProgresso[chave], { explicito: true });
     renderizarEdital();
 }
 
@@ -802,20 +842,20 @@ function preencherDatalistEdital(materiaBloco) {
                 const displayName = nomeExibicaoEdital(sub);
                 const chave = gerarChaveEdital(materiaObj.materia, topicoObj.nome, nomeSub);
                 const prog = editalProgresso[chave];
-                const jaConcluido = prog && prog.status === 'concluido';
+                const jaConcluido = prog && itemEstudado(prog.status);
                 const opt = document.createElement('option');
                 opt.value = displayName;
-                opt.label = jaConcluido ? `${displayName} (concluído)` : displayName;
+                opt.label = jaConcluido ? `${displayName} (estudado)` : displayName;
                 datalist.appendChild(opt);
             });
         } else {
             const displayName = nomeExibicaoEdital(topicoObj);
             const chave = gerarChaveEdital(materiaObj.materia, topicoObj.nome, null);
             const prog = editalProgresso[chave];
-            const jaConcluido = prog && prog.status === 'concluido';
+            const jaConcluido = prog && itemEstudado(prog.status);
             const opt = document.createElement('option');
             opt.value = displayName;
-            opt.label = jaConcluido ? `${displayName} (concluído)` : displayName;
+            opt.label = jaConcluido ? `${displayName} (estudado)` : displayName;
             datalist.appendChild(opt);
         }
     });
@@ -1464,13 +1504,13 @@ function calcularPercentualPorLegendasEdital(legendasSet) {
                     totalItens++;
                     const chave = gerarChaveEdital(materiaObj.materia, topico.nome, nomeSubtopico(sub));
                     const st = editalProgresso[chave]?.status;
-                    if (st === 'visto' || st === 'concluido') itensConcluidos++;
+                    if (itemEstudado(st)) itensConcluidos++;
                 });
             } else {
                 totalItens++;
                 const chave = gerarChaveEdital(materiaObj.materia, topico.nome, '');
                 const st = editalProgresso[chave]?.status;
-                if (st === 'visto' || st === 'concluido') itensConcluidos++;
+                if (itemEstudado(st)) itensConcluidos++;
             }
         });
     });

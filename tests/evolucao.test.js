@@ -45,7 +45,7 @@ const editalCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'edital.js')
 
 // Carregar funções necessárias
 const funcs = [
-    'gerarChaveEdital', 'normalizarTexto', 'calcularSimilaridade',
+    'gerarChaveEdital', 'itemEstudado', 'normalizarTexto', 'calcularSimilaridade',
     'obterRegraFase', 'calcularQuestoesFase', 'calcularPercentualPorLegendasEdital',
     'verificarProgressoFase'
 ];

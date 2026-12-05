@@ -119,16 +119,25 @@ function reconciliarNoBloco(materia, callback) {
 
     modal.classList.add('active');
 
+    // Fechar pelo fundo também conclui: antes, o callback se perdia e o
+    // edital daquele bloco nunca era atualizado. Um handler por abertura.
     const btnOk = document.getElementById('btnReconciliacaoBlocoOk');
-    const handler = () => {
-        const val = document.getElementById('reconciliacaoBlocoSelect').value;
-        if (val) materia.materia_edital_id = val;
+    let resolvido = false;
+    const concluir = (usarSelecao) => {
+        if (resolvido) return;
+        resolvido = true;
+        btnOk.onclick = null;
+        modal.onclick = null;
+        if (usarSelecao) {
+            const val = document.getElementById('reconciliacaoBlocoSelect').value;
+            if (val) materia.materia_edital_id = val;
+            salvarEstado();
+        }
         fecharModal('modalReconciliacaoBloco');
-        btnOk.removeEventListener('click', handler);
-        salvarEstado();
         callback(materia.materia_edital_id || null);
     };
-    btnOk.addEventListener('click', handler);
+    btnOk.onclick = () => concluir(true);
+    modal.onclick = (e) => { if (e.target === modal) concluir(false); };
 }
 
 // ── Gerenciar vínculos (configurações) ───────────────────────────────────────

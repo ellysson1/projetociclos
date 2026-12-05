@@ -21,17 +21,20 @@ async function exportarDadosPessoais() {
         'plano_atribuicoes',
         'notificacoes',
         'videos_assistidos',
-        'eventos_estudo'
+        'eventos_estudo',
+        'progresso_snapshots'
     ];
 
     const dados = { exportado_em: new Date().toISOString(), usuario: { id: user.id, email: user.email } };
 
     for (const tabela of tabelas) {
         try {
+            // plano_atribuicoes identifica o aluno por aluno_id, não user_id
+            const coluna = tabela === 'plano_atribuicoes' ? 'aluno_id' : 'user_id';
             const { data, error } = await supabaseClient
                 .from(tabela)
                 .select('*')
-                .eq('user_id', user.id);
+                .eq(coluna, user.id);
             if (error) {
                 dados[tabela] = { erro: error.message };
             } else {
@@ -106,6 +109,7 @@ async function excluirConta() {
     }
 
     const tabelasUsuario = [
+        'progresso_snapshots',
         'eventos_estudo',
         'videos_assistidos',
         'notificacoes',
@@ -119,10 +123,11 @@ async function excluirConta() {
     const erros = [];
     for (const tabela of tabelasUsuario) {
         try {
+            const coluna = tabela === 'plano_atribuicoes' ? 'aluno_id' : 'user_id';
             const { error } = await supabaseClient
                 .from(tabela)
                 .delete()
-                .eq('user_id', user.id);
+                .eq(coluna, user.id);
             if (error) erros.push(`${tabela}: ${error.message}`);
         } catch (e) {
             erros.push(`${tabela}: ${e.message}`);

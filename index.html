@@ -230,9 +230,8 @@
                 <select id="editalFiltroStatus" style="padding:6px 10px; border-radius:4px; border:1px solid var(--border-color); font-size:13px;">
                     <option value="todos">Todos os status</option>
                     <option value="pendente">Pendente</option>
-                    <option value="visto">Visto</option>
                     <option value="em_andamento">Em andamento</option>
-                    <option value="concluido">Concluído</option>
+                    <option value="visto">Estudado</option>
                 </select>
                 <input type="text" id="editalBusca" placeholder="Buscar topico..." style="padding:6px 10px; border-radius:4px; border:1px solid var(--border-color); font-size:13px; flex:1; min-width:150px;">
                 <button id="btnGerenciarVinculos" type="button" style="font-size:12px; padding:6px 12px; background:var(--nc-superficie-alta); color:var(--nc-gelo); border:none; border-radius:6px; cursor:pointer; white-space:nowrap;">Vínculos</button>
@@ -569,6 +568,7 @@
             </div>
             <input type="hidden" id="assuntoSelecionado" value="">
             <div class="modal-actions">
+                <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
                 <button id="btnConfirmarAssunto">Confirmar</button>
             </div>
         </div>
@@ -603,6 +603,7 @@
             <p>Você concluiu o estudo deste assunto?</p>
             <p style="font-size:12px; color:var(--nc-gelo-tenue);">Se ainda não terminou, o assunto ficara como "em andamento".</p>
             <div class="modal-actions">
+                <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
                 <button id="btnSimConcluiu" style="background:var(--nc-sucesso);">Sim, concluí</button>
                 <button id="btnNaoConcluiu" style="background:var(--nc-atencao-fundo);">Ainda não</button>
             </div>
@@ -614,6 +615,7 @@
             <h3>Questões do bloco</h3>
             <p>Você fez questões sobre este assunto?</p>
             <div class="modal-actions">
+                <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
                 <button id="btnSimQuestoes">Sim</button>
                 <button id="btnNaoQuestoes" style="background:var(--nc-superficie-alta);">Não, apenas estudei</button>
             </div>
@@ -630,6 +632,7 @@
             <label for="inputQtdCorretas" style="display:block; margin:12px 0 6px; font-weight:bold;">Questões corretas:</label>
             <input type="number" id="inputQtdCorretas" min="0" placeholder="0">
             <div class="modal-actions">
+                <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
                 <button id="btnSalvarQuestoes">Salvar</button>
             </div>
         </div>
@@ -719,25 +722,25 @@
     <script src="js/supabase-sync.js?v=6"></script>
     <script src="js/profile.js?v=5"></script>
     <script src="js/materias.js?v=1"></script>
-    <script src="js/variaveis.js?v=8"></script>
+    <script src="js/variaveis.js?v=10"></script>
     <script src="js/anel.js?v=1"></script>
-    <script src="js/blocos.js?v=19"></script>
-    <script src="js/questoes.js?v=10"></script>
+    <script src="js/blocos.js?v=21"></script>
+    <script src="js/questoes.js?v=12"></script>
     <script src="js/matcher.js?v=3"></script>
-    <script src="js/planos.js?v=23"></script>
+    <script src="js/planos.js?v=25"></script>
     <script src="js/alunos.js?v=4"></script>
-    <script src="js/edital.js?v=24"></script>
-    <script src="js/reconciliacao.js?v=2"></script>
+    <script src="js/edital.js?v=26"></script>
+    <script src="js/reconciliacao.js?v=4"></script>
     <script src="js/notificacoes.js?v=4"></script>
-    <script src="js/revisao.js?v=2"></script>
+    <script src="js/revisao.js?v=4"></script>
     <script src="js/videos.js?v=3"></script>
-    <script src="js/desempenho.js?v=4"></script>
+    <script src="js/desempenho.js?v=6"></script>
     <script src="js/batch-upload.js?v=1"></script>
     <script src="js/timer.js?v=5"></script>
     <script src="js/notes.js?v=1"></script>
     <script src="js/export.js?v=1"></script>
-    <script src="js/lgpd.js?v=2"></script>
-    <script src="js/onboarding.js?v=7"></script>
-    <script src="js/app.js?v=23"></script>
+    <script src="js/lgpd.js?v=4"></script>
+    <script src="js/onboarding.js?v=9"></script>
+    <script src="js/app.js?v=25"></script>
 </body>
 </html>

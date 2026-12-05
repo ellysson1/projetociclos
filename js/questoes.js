@@ -66,20 +66,38 @@ function inicializarModaisQuestoes() {
         finalizarConclusao({ feitas, corretas });
     });
 
-    // Fechar modais clicando no overlay
+    // Cancelar (botão ou clique no fundo) desfaz a conclusão em andamento.
+    // O modal de reconciliação não entra aqui: ele roda DEPOIS da conclusão
+    // e cuida do próprio fechamento (reconciliacao.js).
+    const MODAIS_CONCLUSAO = ['modalAssunto', 'modalConcluiuEstudo', 'modalQuestoes', 'modalRegistrarQuestoes'];
+    document.querySelectorAll('.btn-cancelar-conclusao').forEach(btn => {
+        btn.addEventListener('click', cancelarConclusao);
+    });
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
         overlay.addEventListener('click', function(e) {
-            if (e.target === this) {
-                fecharModal(this.id);
-                if (blocoEmConclusao !== null && cardEmConclusao) {
-                    const checkbox = cardEmConclusao.querySelector('input[type="checkbox"]');
-                    if (checkbox) checkbox.checked = false;
-                    blocoEmConclusao = null;
-                    cardEmConclusao = null;
-                }
-            }
+            if (e.target !== this || this.id === 'modalReconciliacaoBloco') return;
+            if (MODAIS_CONCLUSAO.includes(this.id)) cancelarConclusao();
+            else fecharModal(this.id);
         });
     });
+}
+
+function cancelarConclusao() {
+    ['modalAssunto', 'modalConcluiuEstudo', 'modalQuestoes', 'modalRegistrarQuestoes']
+        .forEach(id => fecharModal(id));
+    if (blocoEmConclusao !== null) {
+        const bloco = blocosAtivos[blocoEmConclusao];
+        // O assunto é escrito no bloco na etapa 1; um bloco não concluído
+        // não pode ficar com ele gravado.
+        if (bloco && !bloco.concluido) bloco.assunto = null;
+    }
+    if (cardEmConclusao) {
+        const checkbox = cardEmConclusao.querySelector('input[type="checkbox"]');
+        if (checkbox) checkbox.checked = false;
+    }
+    blocoEmConclusao = null;
+    cardEmConclusao = null;
+    concluiuAssunto = false;
 }
 
 function iniciarFluxoConclusao(index, card) {
@@ -203,21 +221,19 @@ function preencherListaAssuntosEdital(materiaBloco) {
         const chaves = encontrarChavesParaTexto(texto);
         const statuses = chaves.map(c => editalProgresso[c]?.status || 'pendente');
         const status = statuses.length === 0 ? 'pendente'
-            : statuses.every(s => s === 'concluido') ? 'concluido'
-            : statuses.every(s => s === 'visto' || s === 'concluido') ? 'visto'
+            : statuses.every(s => itemEstudado(s)) ? 'visto'
             : statuses.some(s => s !== 'pendente') ? 'em_andamento'
             : 'pendente';
 
         const div = document.createElement('div');
         div.className = 'assunto-item';
-        if (status === 'visto' || status === 'concluido') {
+        if (itemEstudado(status)) {
             div.classList.add('assunto-item--done');
         } else if (status === 'em_andamento') {
             div.classList.add('assunto-item--progress');
         }
 
-        const statusLabel = status === 'visto' ? ' (visto)' :
-            status === 'concluido' ? ' (concluído)' :
+        const statusLabel = itemEstudado(status) ? ' (estudado)' :
             status === 'em_andamento' ? ' (em andamento)' : '';
 
         div.innerHTML = `<span>${texto}</span>${statusLabel ? `<small style="color:var(--nc-gelo-tenue); margin-left:6px;">${statusLabel}</small>` : ''}`;
@@ -323,19 +339,6 @@ function finalizarConclusao(questoes) {
         }
     }
 
-    if (cardEmConclusao) {
-        cardEmConclusao.classList.add('concluido');
-        const infoEl = cardEmConclusao.querySelector('.bloco-card__info-concluido');
-        if (infoEl) {
-            let info = bloco.assunto || '';
-            if (questoes && questoes.feitas > 0) {
-                const pct = Math.round((questoes.corretas / questoes.feitas) * 1000) / 10;
-                info += (info ? ' | ' : '') + `${pct}% de acertos (${questoes.corretas}/${questoes.feitas})`;
-            }
-            infoEl.textContent = info;
-        }
-    }
-
     salvarEstado();
     salvarQuestoesNuvem(bloco, questoes, eventoQuestoesId);
 
@@ -358,6 +361,10 @@ function finalizarConclusao(questoes) {
     blocoEmConclusao = null;
     cardEmConclusao = null;
     concluiuAssunto = false;
+
+    // Redesenha anel e grade: o anel precisa mostrar o próximo bloco e, no
+    // último, oferecer "Iniciar o próximo ciclo".
+    exibirCicloVisual(blocosAtivos);
 
     verificarConclusao();
 

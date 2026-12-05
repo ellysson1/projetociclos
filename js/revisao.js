@@ -56,7 +56,7 @@ function renderizarRevisao() {
             };
 
             if (subtopicos.length > 0) {
-                subtopicos.forEach(sub => processarItem(topicoObj.nome, sub));
+                subtopicos.forEach(sub => processarItem(topicoObj.nome, nomeSubtopico(sub)));
             } else {
                 processarItem(topicoObj.nome, null);
             }
@@ -102,9 +102,7 @@ function renderizarRevisao() {
         let itensHTML = '';
         itens.forEach(item => {
             const rev = revisoesContador[item.chave] || 0;
-            const statusLabel = item.status === 'visto' ? 'Visto'
-                : item.status === 'concluido' ? 'Concluído'
-                : 'Em andamento';
+            const statusLabel = rotuloStatusEdital(item.status);
 
             let questoesHTML = '';
             if (item.questoes_feitas > 0) {

@@ -196,44 +196,16 @@ document.addEventListener('DOMContentLoaded', async function() {
     if (supabaseConfigurado()) {
         const { data } = await supabaseClient.auth.getSession();
         if (typeof atualizarSessionCache === 'function') atualizarSessionCache(data.session);
-        if (data.session) {
-            await ensureProfile();
-            atualizarUIRole();
-            await carregarEstadoNuvem();
-            if (typeof sincronizarPlanoAdotado === 'function') await sincronizarPlanoAdotado();
-            await verificarEAplicarPlanoAtribuido();
-            atualizarVisibilidadeEdital();
-            if (planoAdotado?.edital) {
-                if (typeof garantirIdsEdital === 'function') garantirIdsEdital(planoAdotado.edital);
-                await carregarEditalProgresso();
-                renderizarEdital();
-                if (typeof verificarReconciliacaoPendente === 'function') verificarReconciliacaoPendente();
-            }
-            autoResumeIfActive();
-            if (typeof atualizarSugestoesBlocos === 'function') atualizarSugestoesBlocos();
-            if (typeof carregarNotificacoes === 'function') carregarNotificacoes();
-            if (typeof flushEventosPendentes === 'function') flushEventosPendentes();
-        }
-        supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+        if (data.session) await aoEntrar(data.session);
+
+        // Só login e logout reprocessam o estado. Antes, qualquer evento
+        // (inclusive a renovação do token, a cada ~1h, e o INITIAL_SESSION
+        // disparado junto com o carregamento) rodava a sequência inteira de
+        // novo, em paralelo com a de cima.
+        supabaseClient.auth.onAuthStateChange(async (evento, session) => {
             if (typeof atualizarSessionCache === 'function') atualizarSessionCache(session);
-            if (session) {
-                await ensureProfile();
-                atualizarUIRole();
-                await carregarEstadoNuvem();
-                if (typeof sincronizarPlanoAdotado === 'function') await sincronizarPlanoAdotado();
-                await verificarEAplicarPlanoAtribuido();
-                atualizarVisibilidadeEdital();
-                if (planoAdotado?.edital) {
-                    if (typeof garantirIdsEdital === 'function') garantirIdsEdital(planoAdotado.edital);
-                    await carregarEditalProgresso();
-                    renderizarEdital();
-                    if (typeof verificarReconciliacaoPendente === 'function') verificarReconciliacaoPendente();
-                }
-                autoResumeIfActive();
-                if (typeof atualizarSugestoesBlocos === 'function') atualizarSugestoesBlocos();
-                if (typeof carregarNotificacoes === 'function') carregarNotificacoes();
-            }
-            await atualizarUIAuth();
+            if (evento === 'SIGNED_IN' && session) await aoEntrar(session);
+            if (evento === 'SIGNED_IN' || evento === 'SIGNED_OUT') await atualizarUIAuth();
         });
     }
 
@@ -246,6 +218,37 @@ document.addEventListener('DOMContentLoaded', async function() {
         if (typeof atualizarSugestoesBlocos === 'function') atualizarSugestoesBlocos();
     }, 3000);
 });
+
+// Sequência pós-login, uma por usuário: a segunda chamada para o mesmo
+// usuário (boot + SIGNED_IN do mesmo carregamento) reaproveita a primeira.
+let _aoEntrarEmCurso = null;
+let _aoEntrarUsuario = null;
+function aoEntrar(session) {
+    const uid = session?.user?.id;
+    if (!uid) return Promise.resolve();
+    if (_aoEntrarUsuario === uid && _aoEntrarEmCurso) return _aoEntrarEmCurso;
+    _aoEntrarUsuario = uid;
+    _aoEntrarEmCurso = (async () => {
+        await ensureProfile();
+        atualizarUIRole();
+        await carregarEstadoNuvem();
+        if (typeof sincronizarPlanoAdotado === 'function') await sincronizarPlanoAdotado();
+        await verificarEAplicarPlanoAtribuido();
+        atualizarVisibilidadeEdital();
+        if (planoAdotado?.edital) {
+            if (typeof garantirIdsEdital === 'function') garantirIdsEdital(planoAdotado.edital);
+            await carregarEditalProgresso();
+            renderizarEdital();
+            if (typeof verificarReconciliacaoPendente === 'function') verificarReconciliacaoPendente();
+        }
+        autoResumeIfActive();
+        if (typeof atualizarPaineisCiclo === 'function') atualizarPaineisCiclo();
+        if (typeof atualizarSugestoesBlocos === 'function') atualizarSugestoesBlocos();
+        if (typeof carregarNotificacoes === 'function') carregarNotificacoes();
+        if (typeof flushEventosPendentes === 'function') flushEventosPendentes();
+    })();
+    return _aoEntrarEmCurso;
+}
 
 function autoResumeIfActive() {
     if (blocosAtivos && blocosAtivos.length > 0) {

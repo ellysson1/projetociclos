@@ -32,6 +32,9 @@ const editalCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'edital.js')
 
 // Cada eval no escopo do módulo expõe a função como variável local
 eval(extrairBloco(editalCode, 'gerarChaveEdital'));
+eval(extrairBloco(editalCode, 'itemEstudado'));
+eval(extrairBloco(editalCode, 'rotuloStatusEdital'));
+eval(extrairBloco(editalCode, '_statusCasaFiltro'));
 eval(extrairBloco(editalCode, 'normalizarTexto'));
 eval(extrairBloco(editalCode, 'calcularSimilaridade'));
 eval(extrairBloco(editalCode, '_encontrarMateriaEditalPorId'));
@@ -250,6 +253,22 @@ const subs = coletado[0].topicos[0].subtopicos;
 assert(subs[0].id === 'sub-1' && subs[0].nome === 'Isonomia', 'subtópico com id vira objeto com id preservado');
 assert(subs[1].id === 'sub-2' && subs[1].tec_assunto === 'Legalidade Admin', 'subtópico com id + mapeamento preserva ambos');
 assert(subs[2] === 'Proporcionalidade', 'subtópico novo (string, sem id) permanece string');
+
+// ── Status "estudado" ───────────────────────────────────────────────────────
+console.log('\nitemEstudado / rotuloStatusEdital:');
+
+assert(itemEstudado('visto') && itemEstudado('concluido'), 'visto e concluido contam como estudado');
+assert(!itemEstudado('em_andamento') && !itemEstudado('pendente') && !itemEstudado(undefined), 'demais status nao');
+assert(rotuloStatusEdital('concluido') === 'Estudado' && rotuloStatusEdital('visto') === 'Estudado', 'rotulo unico "Estudado"');
+assert(rotuloStatusEdital('em_andamento') === 'Em andamento' && rotuloStatusEdital(null) === 'Pendente', 'rotulos restantes');
+assert(_statusCasaFiltro('concluido', 'visto') && _statusCasaFiltro('visto', 'visto'), 'filtro "Estudado" pega os dois status gravados');
+assert(!_statusCasaFiltro('em_andamento', 'visto') && _statusCasaFiltro('pendente', 'pendente'), 'demais filtros exatos');
+
+// Guardas: nenhuma chave do edital montada a partir do objeto do subtopico
+const jsDirE = path.join(__dirname, '..', 'js');
+const comObjeto = fs.readdirSync(jsDirE).filter(f => f.endsWith('.js')).filter(f =>
+    /gerarChaveEdital\([^)]*,\s*sub\s*\)/.test(fs.readFileSync(path.join(jsDirE, f), 'utf8')));
+assert(comObjeto.length === 0, 'gerarChaveEdital nunca recebe o objeto do subtopico' + (comObjeto.length ? ' — ' + comObjeto.join(', ') : ''));
 
 // ── Resumo ───────────────────────────────────────────────────────────────────
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

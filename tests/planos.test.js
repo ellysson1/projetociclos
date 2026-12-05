@@ -215,8 +215,10 @@ assert(/upsert\(\{[\s\S]{0,300}updated_at: new Date\(\)\.toISOString\(\)[\s\S]{0
     'reatribuir grava updated_at (senao o aluno nunca recebe a mudanca)');
 assert(planosCode.includes("_salvarSnapshotEstado('troca_de_plano')"),
     'troca de plano salva snapshot antes de descartar o ciclo');
-assert(ler('app.js').split('sincronizarPlanoAdotado()').length - 1 === 2,
-    'plano e sincronizado nos dois caminhos de login');
+assert(/function aoEntrar[\s\S]*sincronizarPlanoAdotado\(\)[\s\S]*verificarEAplicarPlanoAtribuido\(\)/.test(ler('app.js')),
+    'login sincroniza o plano antes de aplicar a atribuicao');
+assert(ler('app.js').split('await verificarEAplicarPlanoAtribuido()').length - 1 === 1,
+    'sequencia de login existe uma unica vez (aoEntrar)');
 assert(editalCode.includes('registro.item_id = itemId'),
     'progresso do edital grava o id estavel do item');
 

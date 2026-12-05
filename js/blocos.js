@@ -142,9 +142,21 @@ function distribuirBlocosAleatoriamente(blocos) {
     });
 }
 
+// "Monte seu ciclo" (#inicio) só aparece quando não há ciclo; a barra de
+// controles (#continuar), só quando há. Antes isso era decidido apenas na
+// carga da página, e o painel inicial sobrava na tela depois de montar.
+function atualizarPaineisCiclo() {
+    const temCiclo = Array.isArray(blocosAtivos) && blocosAtivos.length > 0;
+    const inicio = document.getElementById('inicio');
+    const continuar = document.getElementById('continuar');
+    if (inicio) inicio.style.display = temCiclo ? 'none' : 'block';
+    if (continuar) continuar.style.display = temCiclo ? 'block' : 'none';
+}
+
 function exibirCicloVisual(blocos) {
     const container = document.getElementById("blocosContainer");
     container.innerHTML = "";
+    atualizarPaineisCiclo();
 
     if (typeof renderizarAnelCiclo === 'function') renderizarAnelCiclo(blocos);
 
