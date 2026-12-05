@@ -260,7 +260,7 @@ function criarCardBloco(bloco, index) {
                 <input type="checkbox" ${bloco.concluido ? 'checked' : ''}>
                 <span>${bloco.concluido ? 'Concluído' : 'Concluir'}</span>
             </label>
-            <button class="bloco-card__btn-timer" type="button">Cronômetro</button>
+            <button class="bloco-card__btn-timer" type="button">${bloco.concluido ? 'Cronômetro' : 'Estudar'}</button>
         </div>
         <div class="bloco-card__info-concluido">${infoConcluido}</div>
         ${sugestaoHTML}
@@ -285,7 +285,13 @@ function criarCardBloco(bloco, index) {
     card.querySelector('.bloco-card__btn-timer').addEventListener('click', function(e) {
         e.stopPropagation();
         alternarAba('meuciclo');
-        document.getElementById('tempoControle').scrollIntoView({ behavior: 'smooth' });
+        const idx = parseInt(card.getAttribute('data-index'));
+        // Bloco pendente: liga o cronômetro a ele (tempo vai para o histórico).
+        if (!blocosAtivos[idx]?.concluido && typeof iniciarCronometroBloco === 'function') {
+            iniciarCronometroBloco(idx);
+        } else {
+            document.getElementById('tempoControle').scrollIntoView({ behavior: 'smooth' });
+        }
     });
 
     // Clique no corpo do card (fora de Concluir/Cronômetro): detalhe do estudo —
@@ -484,6 +490,32 @@ function abrirDetalheBloco(index) {
                 });
                 val.parentNode.appendChild(btn);
             }
+        }
+    }
+
+    // Ações do painel: começar o bloco (cronômetro ligado a ele) ou concluí-lo.
+    const acoes = document.getElementById('detalheBlocoAcoes');
+    if (acoes) {
+        acoes.innerHTML = '';
+        if (!bloco.concluido) {
+            const btnIniciar = document.createElement('button');
+            btnIniciar.type = 'button';
+            const emAndamento = typeof minutosCronometroDoBloco === 'function' && minutosCronometroDoBloco(bloco.id) !== null;
+            btnIniciar.textContent = emAndamento ? 'Continuar cronômetro' : 'Iniciar estudo';
+            btnIniciar.addEventListener('click', () => {
+                fecharModal('modalDetalheBloco');
+                if (typeof iniciarCronometroBloco === 'function') iniciarCronometroBloco(index);
+            });
+            const btnConcluir = document.createElement('button');
+            btnConcluir.type = 'button';
+            btnConcluir.style.background = 'var(--nc-sucesso)';
+            btnConcluir.textContent = 'Concluir bloco';
+            btnConcluir.addEventListener('click', () => {
+                fecharModal('modalDetalheBloco');
+                if (typeof iniciarFluxoConclusao === 'function') iniciarFluxoConclusao(index);
+            });
+            acoes.appendChild(btnIniciar);
+            acoes.appendChild(btnConcluir);
         }
     }
 

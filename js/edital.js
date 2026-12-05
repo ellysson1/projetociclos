@@ -37,7 +37,10 @@ async function carregarEditalProgresso() {
         const novo = {
             status: row.status || 'pendente',
             questoes_feitas: row.questoes_feitas || 0,
-            questoes_corretas: row.questoes_corretas || 0
+            questoes_corretas: row.questoes_corretas || 0,
+            // Ciclos da revisão: persistidos desde a fase 9 (antes só em memória)
+            ciclo_visto: row.ciclo_visto || null,
+            ultimo_ciclo_revisado: row.ultimo_ciclo_revisado || null
         };
         // Duas linhas para o mesmo item (nome antigo + nome novo): fica a mais avançada.
         const existente = editalProgresso[key];
@@ -48,9 +51,17 @@ async function carregarEditalProgresso() {
             if ((rank[existente.status] || 0) > (rank[novo.status] || 0)) novo.status = existente.status;
             novo.questoes_feitas = Math.max(novo.questoes_feitas, existente.questoes_feitas);
             novo.questoes_corretas = Math.max(novo.questoes_corretas, existente.questoes_corretas);
+            novo.ciclo_visto = _menorCiclo(novo.ciclo_visto, existente.ciclo_visto);
+            novo.ultimo_ciclo_revisado = Math.max(novo.ultimo_ciclo_revisado || 0, existente.ultimo_ciclo_revisado || 0) || null;
         }
         editalProgresso[key] = novo;
     });
+}
+
+function _menorCiclo(a, b) {
+    if (!a) return b || null;
+    if (!b) return a;
+    return Math.min(a, b);
 }
 
 // Escolhe, entre linhas de OUTROS planos, as que correspondem a itens deste
@@ -172,6 +183,8 @@ async function salvarEditalProgressoItem(materia, topico, subtopico, dados, opts
         status: dados.status || 'pendente',
         questoes_feitas: dados.questoes_feitas || 0,
         questoes_corretas: dados.questoes_corretas || 0,
+        ciclo_visto: dados.ciclo_visto || null,
+        ultimo_ciclo_revisado: dados.ultimo_ciclo_revisado || null,
         updated_at: new Date().toISOString()
     };
 
@@ -186,7 +199,7 @@ async function salvarEditalProgressoItem(materia, topico, subtopico, dados, opts
     if (itemId) {
         const { data: porItem } = await supabaseClient
             .from('edital_progresso')
-            .select('id, status, questoes_feitas, questoes_corretas')
+            .select('id, status, questoes_feitas, questoes_corretas, ciclo_visto, ultimo_ciclo_revisado')
             .eq('user_id', user.id)
             .eq('plano_id', planoAdotado.id)
             .eq('item_id', itemId)
@@ -196,7 +209,7 @@ async function salvarEditalProgressoItem(materia, topico, subtopico, dados, opts
     if (!atual) {
         let query = supabaseClient
             .from('edital_progresso')
-            .select('id, status, questoes_feitas, questoes_corretas')
+            .select('id, status, questoes_feitas, questoes_corretas, ciclo_visto, ultimo_ciclo_revisado')
             .eq('user_id', user.id)
             .eq('plano_id', planoAdotado.id)
             .eq('materia', materia)
@@ -216,9 +229,13 @@ async function salvarEditalProgressoItem(materia, topico, subtopico, dados, opts
         if (!opts.explicito && (rank[atual.status] || 0) > (rank[registro.status] || 0)) registro.status = atual.status;
         registro.questoes_feitas = Math.max(registro.questoes_feitas, atual.questoes_feitas || 0);
         registro.questoes_corretas = Math.max(registro.questoes_corretas, atual.questoes_corretas || 0);
+        registro.ciclo_visto = _menorCiclo(registro.ciclo_visto, atual.ciclo_visto);
+        registro.ultimo_ciclo_revisado = Math.max(registro.ultimo_ciclo_revisado || 0, atual.ultimo_ciclo_revisado || 0) || null;
 
         const chave = gerarChaveEdital(materia, topico, subtopico);
         if (editalProgresso[chave]) {
+            editalProgresso[chave].ciclo_visto = registro.ciclo_visto;
+            editalProgresso[chave].ultimo_ciclo_revisado = registro.ultimo_ciclo_revisado;
             editalProgresso[chave].status = registro.status;
             editalProgresso[chave].questoes_feitas = registro.questoes_feitas;
             editalProgresso[chave].questoes_corretas = registro.questoes_corretas;

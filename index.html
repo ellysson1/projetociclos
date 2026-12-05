@@ -129,6 +129,7 @@
 
                 <!-- Cronometro -->
                 <section id="tempoControle" class="cronometro">
+                <p id="timerBlocoAtual" style="display:none; font-size:13px; color:var(--nc-gelo-fraco); margin:0 0 6px;"></p>
                     <div class="cronometro__leitura">
                         <span id="tempo">00:00:00</span>
                     </div>
@@ -265,6 +266,13 @@
         <div id="desempenho" class="tab-content">
             <h2>Desempenho</h2>
 
+            <div id="desempenhoSemana" class="desempenho-card" style="margin-bottom:12px; text-align:left;">
+                <div class="desempenho-card__label">Esta semana</div>
+                <div class="desempenho-card__valor" id="desempenhoHorasSemana">0 h</div>
+                <div class="desempenho-barra-container" style="margin-top:8px;"><div class="desempenho-barra" id="desempenhoBarraSemana" style="width:0%;"></div></div>
+                <div id="desempenhoSemanaDetalhe" style="font-size:12px; color:var(--nc-gelo-tenue); margin-top:6px;"></div>
+            </div>
+
             <div id="desempenhoResumo" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:12px; margin-bottom:24px;">
                 <div class="desempenho-card">
                     <div class="desempenho-card__valor" id="desempenhoTotalQuestoes">0</div>
@@ -280,9 +288,12 @@
                 </div>
                 <div class="desempenho-card">
                     <div class="desempenho-card__valor" id="desempenhoBlocosConcluidos">0</div>
-                    <div class="desempenho-card__label">Blocos concluídos</div>
+                    <div class="desempenho-card__label">Blocos concluídos (ciclo atual)</div>
                 </div>
             </div>
+
+            <h3 style="margin-bottom:12px;">Histórico por ciclo</h3>
+            <div id="desempenhoHistoricoCiclos" style="margin-bottom:24px;"></div>
 
             <h3 style="margin-bottom:12px;">Desempenho por matéria</h3>
             <div id="desempenhoPorMateria">
@@ -555,8 +566,8 @@
     <!-- Modais de conclusao -->
     <div id="modalAssunto" class="modal-overlay">
         <div class="modal-card">
-            <h3>Registrar estudo</h3>
-            <p>Matéria: <strong id="modalAssuntoMateria"></strong></p>
+            <h3>Concluir bloco</h3>
+            <p>Matéria: <strong id="modalAssuntoMateria"></strong> <span id="modalAssuntoTempo" style="font-size:12px; color:var(--nc-gelo-tenue);"></span></p>
             <div id="assuntoSugeridoContainer" style="display:none; margin:10px 0; padding:10px 14px; border-radius:8px; background:var(--nc-sucesso-fundo); border:1px solid var(--nc-sucesso-borda); cursor:pointer;">
                 <span style="font-size:11px; color:var(--nc-sucesso); font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Próximo assunto sugerido</span>
                 <p id="assuntoSugeridoTexto" style="font-size:14px; color:var(--nc-sucesso); margin-top:4px; font-weight:600;"></p>
@@ -567,9 +578,27 @@
                 <input type="text" id="inputAssunto" placeholder="Digite o assunto..." autocomplete="off">
             </div>
             <input type="hidden" id="assuntoSelecionado" value="">
+
+            <label style="display:flex; align-items:center; gap:8px; margin:14px 0 4px; cursor:pointer;">
+                <input type="checkbox" id="chkTerminouAssunto" checked style="width:18px; height:18px;">
+                <span>Terminei este assunto</span>
+            </label>
+            <p style="font-size:12px; color:var(--nc-gelo-tenue); margin:0 0 10px 26px;">Desmarque se ainda falta parte dele: o assunto fica como "em andamento".</p>
+
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
+                <label style="flex:1; min-width:120px; font-size:13px;">Questões feitas
+                    <input type="number" id="inputQtdFeitas" min="0" placeholder="0" style="width:100%; margin-top:4px;">
+                </label>
+                <label style="flex:1; min-width:120px; font-size:13px;">Questões certas
+                    <input type="number" id="inputQtdCorretas" min="0" placeholder="0" style="width:100%; margin-top:4px;">
+                </label>
+            </div>
+            <p style="font-size:12px; color:var(--nc-gelo-tenue); margin-top:4px;">Opcional. Deixe em branco se não fez questões.</p>
+
+            <p id="concluirBlocoErro" role="alert" style="display:none; color:var(--nc-alerta); font-size:13px; margin-top:10px;"></p>
             <div class="modal-actions">
                 <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
-                <button id="btnConfirmarAssunto">Confirmar</button>
+                <button type="button" id="btnConfirmarAssunto">Salvar</button>
             </div>
         </div>
     </div>
@@ -580,6 +609,7 @@
             <p>Matéria: <strong id="detalheBlocoMateria"></strong></p>
             <div id="detalheBlocoConteudo"></div>
             <div class="modal-actions">
+                <span id="detalheBlocoAcoes" style="display:contents;"></span>
                 <button id="btnFecharDetalheBloco" type="button" style="background:var(--nc-superficie-alta);">Fechar</button>
             </div>
         </div>
@@ -597,44 +627,6 @@
         </div>
     </div>
 
-    <div id="modalConcluiuEstudo" class="modal-overlay">
-        <div class="modal-card">
-            <h3>Progresso do assunto</h3>
-            <p>Você concluiu o estudo deste assunto?</p>
-            <p style="font-size:12px; color:var(--nc-gelo-tenue);">Se ainda não terminou, o assunto ficara como "em andamento".</p>
-            <div class="modal-actions">
-                <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
-                <button id="btnSimConcluiu" style="background:var(--nc-sucesso);">Sim, concluí</button>
-                <button id="btnNaoConcluiu" style="background:var(--nc-atencao-fundo);">Ainda não</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="modalQuestoes" class="modal-overlay">
-        <div class="modal-card">
-            <h3>Questões do bloco</h3>
-            <p>Você fez questões sobre este assunto?</p>
-            <div class="modal-actions">
-                <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
-                <button id="btnSimQuestoes">Sim</button>
-                <button id="btnNaoQuestoes" style="background:var(--nc-superficie-alta);">Não, apenas estudei</button>
-            </div>
-        </div>
-    </div>
-
-    <div id="modalRegistrarQuestoes" class="modal-overlay">
-        <div class="modal-card">
-            <h3>Registrar questões</h3>
-            <p>Matéria: <strong id="modalRegMateria"></strong></p>
-            <p>Assunto: <strong id="modalRegAssunto"></strong></p>
-            <label for="inputQtdFeitas" style="display:block; margin:12px 0 6px; font-weight:bold;">Questões feitas:</label>
-            <input type="number" id="inputQtdFeitas" min="0" placeholder="0">
-            <label for="inputQtdCorretas" style="display:block; margin:12px 0 6px; font-weight:bold;">Questões corretas:</label>
-            <input type="number" id="inputQtdCorretas" min="0" placeholder="0">
-            <div class="modal-actions">
-                <button type="button" class="btn-cancelar-conclusao" style="background:var(--nc-superficie-alta);">Cancelar</button>
-                <button id="btnSalvarQuestoes">Salvar</button>
-            </div>
         </div>
     </div>
 
@@ -715,7 +707,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.17.5/xlsx.full.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/config.js?v=3"></script>
-    <script src="js/sync-engine.js?v=4"></script>
+    <script src="js/sync-engine.js?v=6"></script>
     <script src="js/state.js?v=8"></script>
     <script src="js/tabs.js?v=5"></script>
     <script src="js/supabase-auth.js?v=1"></script>
@@ -723,23 +715,23 @@
     <script src="js/profile.js?v=5"></script>
     <script src="js/materias.js?v=1"></script>
     <script src="js/variaveis.js?v=10"></script>
-    <script src="js/anel.js?v=1"></script>
-    <script src="js/blocos.js?v=21"></script>
-    <script src="js/questoes.js?v=12"></script>
+    <script src="js/anel.js?v=3"></script>
+    <script src="js/blocos.js?v=23"></script>
+    <script src="js/questoes.js?v=14"></script>
     <script src="js/matcher.js?v=3"></script>
     <script src="js/planos.js?v=25"></script>
     <script src="js/alunos.js?v=4"></script>
-    <script src="js/edital.js?v=26"></script>
+    <script src="js/edital.js?v=28"></script>
     <script src="js/reconciliacao.js?v=4"></script>
     <script src="js/notificacoes.js?v=4"></script>
-    <script src="js/revisao.js?v=4"></script>
+    <script src="js/revisao.js?v=6"></script>
     <script src="js/videos.js?v=3"></script>
-    <script src="js/desempenho.js?v=6"></script>
+    <script src="js/desempenho.js?v=8"></script>
     <script src="js/batch-upload.js?v=1"></script>
-    <script src="js/timer.js?v=5"></script>
+    <script src="js/timer.js?v=7"></script>
     <script src="js/notes.js?v=1"></script>
     <script src="js/export.js?v=1"></script>
-    <script src="js/lgpd.js?v=4"></script>
+    <script src="js/lgpd.js?v=6"></script>
     <script src="js/onboarding.js?v=9"></script>
     <script src="js/app.js?v=25"></script>
 </body>

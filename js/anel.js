@@ -81,7 +81,12 @@ function renderizarAnelCiclo(blocos) {
         </section>`;
 
     const btn = document.getElementById('anelIrProximo');
-    if (btn) btn.addEventListener('click', () => irParaBloco(proximoIdx));
+    // "Estudar X" abre o painel do bloco (o que estudar, aula, TEC) com
+    // Iniciar e Concluir — a porta de entrada única do estudo do dia.
+    if (btn) btn.addEventListener('click', () => {
+        irParaBloco(proximoIdx);
+        if (typeof abrirDetalheBloco === 'function') abrirDetalheBloco(proximoIdx);
+    });
 
     const btnCiclo = document.getElementById('anelProximoCiclo');
     if (btnCiclo) btnCiclo.addEventListener('click', () => {

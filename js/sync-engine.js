@@ -118,6 +118,7 @@ function mesclarEstados(eLocal, eServidor, versaoLocal, versaoServidor) {
 
 const FILA_EVENTOS_KEY = 'cicloFilaEventos';
 const FILA_QUESTOES_KEY = 'cicloFilaQuestoes';
+const FILA_ESTUDOS_KEY = 'cicloFilaEstudos';
 const FILA_MAX = 500;
 
 function _lerFila(chave) {
@@ -147,6 +148,18 @@ function registrarEvento(tipo, payload) {
     _gravarFila(FILA_EVENTOS_KEY, fila);
     flushEventosPendentes();
     return evento.client_event_id;
+}
+
+// Histórico de estudo (tabela estudos): mesma fila offline e idempotência
+// dos eventos. Nada no app apaga essas linhas.
+function registrarEstudo(registro) {
+    if (typeof _modoVisualizacaoAluno !== 'undefined' && _modoVisualizacaoAluno) return null;
+    if (!registro || !registro.client_event_id) return null;
+    const fila = _lerFila(FILA_ESTUDOS_KEY);
+    fila.push(registro);
+    _gravarFila(FILA_ESTUDOS_KEY, fila);
+    flushEventosPendentes();
+    return registro.client_event_id;
 }
 
 function enfileirarQuestaoPendente(registro) {
@@ -186,6 +199,18 @@ async function flushEventosPendentes() {
             if (error) break; // rede ou tabela ausente: tenta no próximo ciclo
             _gravarFila(FILA_EVENTOS_KEY,
                 _lerFila(FILA_EVENTOS_KEY).filter(e => e.client_event_id !== ev.client_event_id));
+        }
+
+        while (true) {
+            const filaE = _lerFila(FILA_ESTUDOS_KEY);
+            if (filaE.length === 0) break;
+            const est = filaE[0];
+            const { error } = await supabaseClient
+                .from('estudos')
+                .upsert({ ...est, user_id: user.id }, { onConflict: 'user_id,client_event_id', ignoreDuplicates: true });
+            if (error) break;
+            _gravarFila(FILA_ESTUDOS_KEY,
+                _lerFila(FILA_ESTUDOS_KEY).filter(e => e.client_event_id !== est.client_event_id));
         }
 
         while (true) {

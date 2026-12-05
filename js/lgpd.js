@@ -22,7 +22,8 @@ async function exportarDadosPessoais() {
         'notificacoes',
         'videos_assistidos',
         'eventos_estudo',
-        'progresso_snapshots'
+        'progresso_snapshots',
+        'estudos'
     ];
 
     const dados = { exportado_em: new Date().toISOString(), usuario: { id: user.id, email: user.email } };
@@ -109,6 +110,7 @@ async function excluirConta() {
     }
 
     const tabelasUsuario = [
+        'estudos',
         'progresso_snapshots',
         'eventos_estudo',
         'videos_assistidos',

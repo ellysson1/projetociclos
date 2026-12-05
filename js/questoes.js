@@ -1,96 +1,65 @@
 let blocoEmConclusao = null;
 let cardEmConclusao = null;
-let concluiuAssunto = false; // did student finish studying the topic?
+let concluiuAssunto = false; // o aluno terminou o assunto? (senão: em andamento)
 
+// Conclusão de bloco em um único modal: assunto, "terminei este assunto" e
+// questões (opcionais). Antes eram quatro modais em sequência.
 function inicializarModaisQuestoes() {
-    // Etapa 1: Confirmar assunto
-    document.getElementById('btnConfirmarAssunto').addEventListener('click', function() {
-        const assunto = document.getElementById('assuntoSelecionado').value.trim();
-        if (!assunto) {
-            alert('Por favor, selecione ou informe o assunto estudado.');
-            return;
-        }
-        fecharModal('modalAssunto');
-        blocosAtivos[blocoEmConclusao].assunto = assunto;
+    document.getElementById('btnConfirmarAssunto').addEventListener('click', salvarConclusaoBloco);
 
-        // Etapa 2: Concluiu o estudo desse assunto?
-        abrirModal('modalConcluiuEstudo');
-    });
-
-    // Etapa 2: Sim, concluiu
-    document.getElementById('btnSimConcluiu').addEventListener('click', function() {
-        concluiuAssunto = true;
-        fecharModal('modalConcluiuEstudo');
-        abrirModal('modalQuestoes');
-    });
-
-    // Etapa 2: Não concluiu (em andamento)
-    document.getElementById('btnNaoConcluiu').addEventListener('click', function() {
-        concluiuAssunto = false;
-        fecharModal('modalConcluiuEstudo');
-        abrirModal('modalQuestoes');
-    });
-
-    // Etapa 3: Sim - fez questões
-    document.getElementById('btnSimQuestoes').addEventListener('click', function() {
-        fecharModal('modalQuestoes');
-        const bloco = blocosAtivos[blocoEmConclusao];
-        document.getElementById('modalRegMateria').textContent = bloco.nome;
-        document.getElementById('modalRegAssunto').textContent = bloco.assunto || '';
-        document.getElementById('inputQtdFeitas').value = '';
-        document.getElementById('inputQtdCorretas').value = '';
-        abrirModal('modalRegistrarQuestoes');
-    });
-
-    // Etapa 3: Não - apenas estudou
-    document.getElementById('btnNaoQuestoes').addEventListener('click', function() {
-        fecharModal('modalQuestoes');
-        finalizarConclusao(null);
-    });
-
-    // Etapa 4: Salvar questões
-    document.getElementById('btnSalvarQuestoes').addEventListener('click', function() {
-        const feitas = parseInt(document.getElementById('inputQtdFeitas').value) || 0;
-        const corretas = parseInt(document.getElementById('inputQtdCorretas').value) || 0;
-
-        if (feitas <= 0) {
-            alert('Informe a quantidade de questões feitas.');
-            return;
-        }
-        if (corretas > feitas) {
-            alert('O número de questões corretas não pode ser maior que o de questões feitas.');
-            return;
-        }
-
-        fecharModal('modalRegistrarQuestoes');
-        finalizarConclusao({ feitas, corretas });
-    });
-
-    // Cancelar (botão ou clique no fundo) desfaz a conclusão em andamento.
-    // O modal de reconciliação não entra aqui: ele roda DEPOIS da conclusão
-    // e cuida do próprio fechamento (reconciliacao.js).
-    const MODAIS_CONCLUSAO = ['modalAssunto', 'modalConcluiuEstudo', 'modalQuestoes', 'modalRegistrarQuestoes'];
     document.querySelectorAll('.btn-cancelar-conclusao').forEach(btn => {
         btn.addEventListener('click', cancelarConclusao);
     });
+    // Clique no fundo: no modal de conclusão equivale a Cancelar; nos demais,
+    // só fecha. O de reconciliação cuida do próprio fechamento.
     document.querySelectorAll('.modal-overlay').forEach(overlay => {
         overlay.addEventListener('click', function(e) {
             if (e.target !== this || this.id === 'modalReconciliacaoBloco') return;
-            if (MODAIS_CONCLUSAO.includes(this.id)) cancelarConclusao();
+            if (this.id === 'modalAssunto') cancelarConclusao();
             else fecharModal(this.id);
         });
     });
 }
 
-function cancelarConclusao() {
-    ['modalAssunto', 'modalConcluiuEstudo', 'modalQuestoes', 'modalRegistrarQuestoes']
-        .forEach(id => fecharModal(id));
-    if (blocoEmConclusao !== null) {
-        const bloco = blocosAtivos[blocoEmConclusao];
-        // O assunto é escrito no bloco na etapa 1; um bloco não concluído
-        // não pode ficar com ele gravado.
-        if (bloco && !bloco.concluido) bloco.assunto = null;
+// Validação dos campos do modal. Função pura (testável): devolve o que salvar
+// ou a mensagem de erro a mostrar no próprio modal.
+function _validarConclusao(assunto, feitasTxt, corretasTxt) {
+    const assuntoLimpo = (assunto || '').trim();
+    if (!assuntoLimpo) return { erro: 'Escolha ou digite o assunto estudado.' };
+    const feitasVazio = String(feitasTxt ?? '').trim() === '';
+    const corretasVazio = String(corretasTxt ?? '').trim() === '';
+    if (feitasVazio && corretasVazio) return { assunto: assuntoLimpo, questoes: null };
+    const feitas = parseInt(feitasTxt, 10) || 0;
+    const corretas = parseInt(corretasTxt, 10) || 0;
+    if (feitas < 0 || corretas < 0) return { erro: 'Use apenas números positivos.' };
+    if (feitas === 0 && corretas === 0) return { assunto: assuntoLimpo, questoes: null };
+    if (feitas === 0) return { erro: 'Informe quantas questões você fez.' };
+    if (corretas > feitas) return { erro: 'As questões certas não podem passar das feitas.' };
+    return { assunto: assuntoLimpo, questoes: { feitas, corretas } };
+}
+
+function salvarConclusaoBloco() {
+    if (blocoEmConclusao === null) return;
+    const erroEl = document.getElementById('concluirBlocoErro');
+    const r = _validarConclusao(
+        document.getElementById('assuntoSelecionado').value,
+        document.getElementById('inputQtdFeitas').value,
+        document.getElementById('inputQtdCorretas').value
+    );
+    if (r.erro) {
+        erroEl.textContent = r.erro;
+        erroEl.style.display = 'block';
+        return;
     }
+    erroEl.style.display = 'none';
+    blocosAtivos[blocoEmConclusao].assunto = r.assunto;
+    concluiuAssunto = document.getElementById('chkTerminouAssunto').checked;
+    fecharModal('modalAssunto');
+    finalizarConclusao(r.questoes);
+}
+
+function cancelarConclusao() {
+    fecharModal('modalAssunto');
     if (cardEmConclusao) {
         const checkbox = cardEmConclusao.querySelector('input[type="checkbox"]');
         if (checkbox) checkbox.checked = false;
@@ -101,17 +70,34 @@ function cancelarConclusao() {
 }
 
 function iniciarFluxoConclusao(index, card) {
-    blocoEmConclusao = index;
-    cardEmConclusao = card;
-    concluiuAssunto = false;
     const bloco = blocosAtivos[index];
+    if (!bloco || bloco.concluido) return;
+    blocoEmConclusao = index;
+    cardEmConclusao = card || document.querySelector(`.bloco-card[data-index="${index}"]`);
+    concluiuAssunto = false;
 
     document.getElementById('modalAssuntoMateria').textContent = bloco.nome;
     document.getElementById('assuntoSelecionado').value = bloco.assunto || '';
     document.getElementById('inputAssunto').value = '';
+    document.getElementById('inputQtdFeitas').value = '';
+    document.getElementById('inputQtdCorretas').value = '';
+    document.getElementById('chkTerminouAssunto').checked = true;
+    document.getElementById('concluirBlocoErro').style.display = 'none';
 
-    mostrarAssuntoSugerido(bloco.nome);
+    const tempoEl = document.getElementById('modalAssuntoTempo');
+    if (tempoEl) {
+        const min = typeof minutosCronometroDoBloco === 'function' ? minutosCronometroDoBloco(bloco.id) : null;
+        tempoEl.textContent = min ? `· ${min} min no cronômetro` : '';
+    }
+
     preencherListaAssuntosEdital(bloco.nome);
+    mostrarAssuntoSugerido(bloco.nome);
+
+    // Sem assunto escolhido ainda: já deixa a sugestão selecionada.
+    if (!document.getElementById('assuntoSelecionado').value) {
+        const sug = document.getElementById('assuntoSugeridoContainer');
+        if (sug && sug.style.display !== 'none' && typeof sug.onclick === 'function') sug.onclick();
+    }
 
     abrirModal('modalAssunto');
 }
@@ -128,12 +114,12 @@ function mostrarAssuntoSugerido(materiaBloco) {
         texto.textContent = sugerido;
         container.style.display = 'block';
         container.onclick = () => {
-            document.getElementById('assuntoSelecionado').value = sugerido;
+            document.getElementById('assuntoSelecionado').value = sugerido.replace(/^⟳\s*/, '');
             const lista = document.getElementById('listaAssuntosEdital');
             lista.querySelectorAll('.assunto-item').forEach(el => {
                 const span = el.querySelector('span');
                 const t = span ? span.textContent : el.textContent;
-                el.classList.toggle('selected', t === sugerido);
+                el.classList.toggle('selected', t === sugerido.replace(/^⟳\s*/, ''));
             });
             document.getElementById('assuntoOutroContainer').style.display = 'none';
         };
@@ -236,7 +222,7 @@ function preencherListaAssuntosEdital(materiaBloco) {
         const statusLabel = itemEstudado(status) ? ' (estudado)' :
             status === 'em_andamento' ? ' (em andamento)' : '';
 
-        div.innerHTML = `<span>${texto}</span>${statusLabel ? `<small style="color:var(--nc-gelo-tenue); margin-left:6px;">${statusLabel}</small>` : ''}`;
+        div.innerHTML = `<span>${escapeHtml(texto)}</span>${statusLabel ? `<small style="color:var(--nc-gelo-tenue); margin-left:6px;">${statusLabel}</small>` : ''}`;
         div.addEventListener('click', () => {
             lista.querySelectorAll('.assunto-item').forEach(el => el.classList.remove('selected'));
             div.classList.add('selected');
@@ -320,8 +306,9 @@ function finalizarConclusao(questoes) {
     // Eventos imutáveis: gravados imediatamente (fila offline + idempotência)
     // para que a conclusão nunca se perca, mesmo se a aba fechar agora.
     let eventoQuestoesId = null;
+    let eventoBlocoId = null;
     if (typeof registrarEvento === 'function') {
-        registrarEvento('bloco_concluido', {
+        eventoBlocoId = registrarEvento('bloco_concluido', {
             bloco_id: bloco.id,
             materia: bloco.nome,
             legenda: bloco.legenda,
@@ -337,6 +324,25 @@ function finalizarConclusao(questoes) {
                 corretas: questoes.corretas
             });
         }
+    }
+
+    // Histórico permanente (tabela estudos): uma linha por bloco concluído,
+    // com o tempo do cronômetro quando ele estava ligado a este bloco.
+    if (typeof registrarEstudo === 'function') {
+        const minCron = typeof minutosCronometroDoBloco === 'function' ? minutosCronometroDoBloco(bloco.id) : null;
+        const chavesItens = typeof encontrarChavesParaTexto === 'function' ? encontrarChavesParaTexto(bloco.assunto) : [];
+        const itemIds = typeof _idItemEdital === 'function'
+            ? chavesItens.map(c => { const [m, t, sub] = c.split('|'); return _idItemEdital(m, t, sub || null); }).filter(Boolean)
+            : [];
+        registrarEstudo(_montarRegistroEstudo(bloco, questoes, {
+            ciclo: typeof cicloNumero !== 'undefined' ? cicloNumero : null,
+            planoId: planoAdotado?.id || null,
+            minutosCronometro: minCron,
+            duracaoPlanejada: bloco.duracaoEspecifica || configuracoes.duracaoBloco,
+            itemIds,
+            clientEventId: eventoBlocoId
+        }));
+        if (minCron !== null && typeof encerrarCronometroDoBloco === 'function') encerrarCronometroDoBloco(bloco.id);
     }
 
     salvarEstado();
@@ -371,6 +377,30 @@ function finalizarConclusao(questoes) {
     if (typeof verificarProgressoFase === 'function') {
         setTimeout(() => verificarProgressoFase(), 500);
     }
+}
+
+// Linha da tabela estudos para um bloco concluído. Função pura.
+// Minutos: os do cronômetro, se ele estava ligado a este bloco; senão a
+// duração planejada, marcada como estimada.
+function _montarRegistroEstudo(bloco, questoes, opcoes) {
+    const opts = opcoes || {};
+    const real = Number.isFinite(opts.minutosCronometro) && opts.minutosCronometro > 0;
+    const planejada = Number.isFinite(opts.duracaoPlanejada) ? opts.duracaoPlanejada : null;
+    return {
+        client_event_id: opts.clientEventId || (typeof gerarUUID === 'function' ? gerarUUID() : null),
+        plano_id: opts.planoId || null,
+        ciclo: Number.isFinite(opts.ciclo) ? opts.ciclo : null,
+        bloco_id: bloco.id || null,
+        legenda: bloco.legenda || null,
+        materia: bloco.nome || null,
+        assunto: bloco.assunto || null,
+        item_ids: (opts.itemIds && opts.itemIds.length) ? opts.itemIds : null,
+        questoes_feitas: questoes ? questoes.feitas : null,
+        questoes_corretas: questoes ? questoes.corretas : null,
+        minutos: real ? Math.round(opts.minutosCronometro) : planejada,
+        minutos_estimado: !real,
+        concluido_em: opts.agora || new Date().toISOString()
+    };
 }
 
 async function salvarQuestoesNuvem(bloco, questoes, clientEventId) {

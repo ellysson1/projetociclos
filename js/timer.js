@@ -24,13 +24,71 @@ function _salvarTimerState() {
         pausaInicioEm: _timerPausaInicioEm || 0,
         rodando: !!cronometroRodando,
         modo: modoCronometro ? 'cronometro' : 'timer',
-        tempoTotal: tempoTotal
+        tempoTotal: tempoTotal,
+        blocoId: _timerBlocoId || null
     }));
 }
 
 let _timerInicioEm = 0;
 let _timerPausaInicioEm = 0;
 let _timerPausasAcumuladas = 0;
+// Bloco ao qual o cronômetro está ligado ("Estudar agora"). Sem bloco, o
+// cronômetro é avulso, como antes.
+let _timerBlocoId = null;
+// Último bloco cujo tempo terminou: guarda os minutos até a conclusão.
+let _blocoTempoEncerrado = null;
+
+// Minutos estudados no bloco, se o cronômetro estava ligado a ele; null se não.
+function minutosCronometroDoBloco(blocoId) {
+    if (!blocoId) return null;
+    if (_timerBlocoId === blocoId && _timerInicioEm > 0) {
+        return Math.max(1, Math.round(_calcDecorrido() / 60));
+    }
+    if (_blocoTempoEncerrado && _blocoTempoEncerrado.blocoId === blocoId) {
+        return _blocoTempoEncerrado.minutos;
+    }
+    return null;
+}
+
+// Depois de concluir o bloco, o cronômetro ligado a ele é zerado.
+function encerrarCronometroDoBloco(blocoId) {
+    if (_blocoTempoEncerrado && _blocoTempoEncerrado.blocoId === blocoId) _blocoTempoEncerrado = null;
+    if (_timerBlocoId === blocoId) resetarTempo();
+}
+
+// "Estudar agora": cronômetro em modo timer com a duração do bloco.
+function iniciarCronometroBloco(indice) {
+    const bloco = blocosAtivos && blocosAtivos[indice];
+    if (!bloco || bloco.concluido) return;
+    if (typeof garantirIdsBlocos === 'function') garantirIdsBlocos(blocosAtivos);
+
+    if (_timerBlocoId === bloco.id && _timerInicioEm > 0) {
+        // Já é o bloco em andamento: só garante que está rodando.
+        if (!cronometroRodando) iniciarPausarTempo();
+    } else {
+        if (_timerInicioEm > 0 && !confirm('Já há um cronômetro em andamento. Começar o deste bloco do zero?')) return;
+        resetarTempo();
+        const minutos = bloco.duracaoEspecifica || configuracoes.duracaoBloco || 60;
+        modoCronometro = false;
+        tempoTotal = minutos * 60;
+        document.getElementById('tipoTempo').value = 'timer';
+        document.getElementById('timerConfig').style.display = 'block';
+        document.getElementById('timerHoras').value = Math.floor(minutos / 60);
+        document.getElementById('timerMinutos').value = minutos % 60;
+        _timerBlocoId = bloco.id;
+        iniciarPausarTempo();
+    }
+    _atualizarRotuloBlocoTimer();
+    document.getElementById('tempoControle')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function _atualizarRotuloBlocoTimer() {
+    const el = document.getElementById('timerBlocoAtual');
+    if (!el) return;
+    const bloco = _timerBlocoId && (blocosAtivos || []).find(b => b.id === _timerBlocoId);
+    el.textContent = bloco ? `Estudando: ${bloco.nome || bloco.legenda}` : '';
+    el.style.display = bloco ? 'block' : 'none';
+}
 
 function inicializarControlesTempo() {
     document.getElementById('tempoControle').style.display = 'block';
@@ -50,6 +108,8 @@ function _tentarResumir() {
     _timerInicioEm = st.inicioEm;
     _timerPausasAcumuladas = st.pausasAcumuladas || 0;
     _timerPausaInicioEm = st.pausaInicioEm || 0;
+    _timerBlocoId = st.blocoId || null;
+    _atualizarRotuloBlocoTimer();
     modoCronometro = st.modo === 'cronometro';
     if (!modoCronometro) tempoTotal = st.tempoTotal || 0;
 
@@ -102,7 +162,7 @@ function iniciarPausarTempo() {
             const horas = parseInt(document.getElementById('timerHoras').value) || 0;
             const minutos = parseInt(document.getElementById('timerMinutos').value) || 0;
             tempoTotal = (horas * 3600) + (minutos * 60);
-            if (tempoTotal <= 0) {
+            if (tempoTotal <= 0 && !_timerBlocoId) {
                 alert('Defina um tempo válido para o timer.');
                 return;
             }
@@ -144,6 +204,11 @@ function _renderTick() {
 }
 
 function _dispararFim() {
+    // Tempo do bloco esgotado: guarda os minutos e abre a conclusão dele.
+    const blocoId = _timerBlocoId;
+    if (blocoId) _blocoTempoEncerrado = { blocoId, minutos: Math.max(1, Math.round(_calcDecorrido() / 60)) };
+    _timerBlocoId = null;
+    _atualizarRotuloBlocoTimer();
     clearInterval(cronometroInterval);
     cronometroRodando = false;
     tempoDecorrido = 0;
@@ -155,9 +220,14 @@ function _dispararFim() {
     atualizarExibicaoTempo();
 
     if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification('Ciclo de Estudos', { body: 'Tempo esgotado!' });
+        new Notification('Ciclo de Estudos', { body: blocoId ? 'Tempo do bloco encerrado.' : 'Tempo esgotado!' });
     }
-    alert('Tempo esgotado!');
+    const idx = blocoId ? (blocosAtivos || []).findIndex(b => b.id === blocoId && !b.concluido) : -1;
+    if (idx >= 0 && typeof iniciarFluxoConclusao === 'function') {
+        iniciarFluxoConclusao(idx);
+    } else {
+        alert('Tempo esgotado!');
+    }
 }
 
 function atualizarExibicaoTempo() {
@@ -170,6 +240,8 @@ function atualizarExibicaoTempo() {
 }
 
 function resetarTempo() {
+    _timerBlocoId = null;
+    _atualizarRotuloBlocoTimer();
     clearInterval(cronometroInterval);
     cronometroRodando = false;
     tempoDecorrido = 0;

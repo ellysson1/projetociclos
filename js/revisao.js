@@ -43,6 +43,7 @@ function renderizarRevisao() {
                 if (!grupos[materiaObj.materia]) grupos[materiaObj.materia] = [];
                 grupos[materiaObj.materia].push({
                     chave,
+                    materia: materiaObj.materia,
                     label,
                     topico,
                     subtopico,
@@ -50,6 +51,7 @@ function renderizarRevisao() {
                     questoes_feitas: prog.questoes_feitas || 0,
                     questoes_corretas: prog.questoes_corretas || 0,
                     ciclo_visto: prog.ciclo_visto || null,
+                    revisadoNesteCiclo: prog.ultimo_ciclo_revisado === cicloAtual && prog.ciclo_visto !== cicloAtual,
                     distanciaCiclo
                 });
                 temItens = true;
@@ -101,7 +103,6 @@ function renderizarRevisao() {
 
         let itensHTML = '';
         itens.forEach(item => {
-            const rev = revisoesContador[item.chave] || 0;
             const statusLabel = rotuloStatusEdital(item.status);
 
             let questoesHTML = '';
@@ -117,39 +118,52 @@ function renderizarRevisao() {
                 cicloHTML = `<span style="font-size:11px; color:var(--nc-atencao); margin-left:6px;">1 ciclo atrás</span>`;
             }
 
-            let opcoesRev = '';
-            for (let i = 0; i <= 10; i++) {
-                opcoesRev += `<option value="${i}" ${rev === i ? 'selected' : ''}>${i}</option>`;
-            }
-
             itensHTML += `
                 <div class="revisao-item${item.distanciaCiclo >= 2 ? ' revisao-item--pendente' : ''}">
                     <div class="revisao-item__info">
-                        <span>${item.label}</span>
+                        <span>${escapeHtml(item.label)}</span>
                         <span class="revisao-item__status revisao-item__status--${item.status}">${statusLabel}</span>
                         ${questoesHTML}
                         ${cicloHTML}
                     </div>
                     <div class="revisao-item__revisoes">
-                        <span>Revisões:</span>
-                        <select onchange="atualizarRevisoes('${item.chave}', parseInt(this.value))">
-                            ${opcoesRev}
-                        </select>
+                        ${item.revisadoNesteCiclo
+                            ? '<span style="font-size:12px; color:var(--nc-sucesso);">Revisado neste ciclo</span>'
+                            : `<button type="button" class="btn-revisei" data-materia="${escapeHtml(item.materia)}" data-topico="${escapeHtml(item.topico)}" data-subtopico="${escapeHtml(item.subtopico || '')}" style="font-size:12px; padding:4px 12px;">Revisei</button>`}
                     </div>
                 </div>
             `;
         });
 
         grupo.innerHTML = `
-            <div class="revisao-grupo__header">${materia}</div>
+            <div class="revisao-grupo__header">${escapeHtml(materia)}</div>
             ${itensHTML}
         `;
         container.appendChild(grupo);
     });
 
+    container.querySelectorAll('.btn-revisei').forEach(btn => {
+        btn.addEventListener('click', () => marcarRevisado(btn.dataset.materia, btn.dataset.topico, btn.dataset.subtopico || null));
+    });
+
     atualizarVisibilidadeRevisao();
 }
 
+// Ação explícita do aluno: registra que revisou o item neste ciclo. Grava o
+// número do ciclo (não uma data) — a revisão do método é por ciclos.
+async function marcarRevisado(materia, topico, subtopico) {
+    const chave = gerarChaveEdital(materia, topico, subtopico);
+    const prog = editalProgresso[chave];
+    if (!prog) return;
+    const ciclo = typeof cicloNumero !== 'undefined' ? cicloNumero : 1;
+    prog.ultimo_ciclo_revisado = ciclo;
+    revisoesContador[chave] = (revisoesContador[chave] || 0) + 1;
+    salvarEstado();
+    await salvarEditalProgressoItem(materia, topico, subtopico, prog);
+    renderizarRevisao();
+}
+
+// Mantida por compatibilidade com chamadas antigas.
 async function atualizarRevisoes(chave, valor) {
     revisoesContador[chave] = valor;
     salvarEstado();
@@ -160,7 +174,7 @@ function atualizarVisibilidadeRevisao() {
     if (!tabRevisao) return;
 
     const temEstudo = Object.values(editalProgresso).some(p =>
-        p.status === 'visto' || p.status === 'concluido' || p.status === 'em_andamento'
+        itemEstudado(p.status) || p.status === 'em_andamento'
     );
     const temEdital = planoAdotado?.edital && planoAdotado.edital.length > 0;
     tabRevisao.style.display = (temEdital && temEstudo) ? 'inline-block' : 'none';
